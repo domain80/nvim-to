@@ -10,8 +10,8 @@ Usage: nvim-to [ssh options] user@host
 Installs this machine's Neovim version and config on a Linux server.
 Everything you pass goes to ssh, so aliases, -i and -p work.
 
-  nvim-to root@203.0.113.7
-  nvim-to -i ~/.ssh/work -p 2222 me@example.com
+  nvim-to YOUR_USER@YOUR_SERVER
+  nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
 
 The config is $XDG_CONFIG_HOME/$NVIM_APPNAME (by default ~/.config/nvim).
 USAGE

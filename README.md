@@ -3,13 +3,15 @@
 Put your Neovim on any Linux server, at the same version and with your config, in one command.
 
 ```sh
-nvim-to root@203.0.113.7
+nvim-to YOUR_USER@YOUR_SERVER
 ```
+
+Replace the parts in capitals with your own: the name and address you use with `ssh`.
 
 It is one shell script. Everything you pass goes to `ssh`, so host aliases, `-i` and `-p` work:
 
 ```sh
-nvim-to -i ~/.ssh/work -p 2222 me@example.com
+nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
 ```
 
 Run it again whenever you change your config.

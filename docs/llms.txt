@@ -9,11 +9,11 @@ Source: https://github.com/domain80/nvim-to (one file, `nvim-to`, POSIX sh).
 
     nvim-to [ssh options] user@host
 
-All arguments are passed to `ssh` unchanged. Examples:
+All arguments are passed to `ssh` unchanged. Forms (words in capitals are placeholders; get the real values from the user, never guess them):
 
-    nvim-to root@203.0.113.7
-    nvim-to -i ~/.ssh/work -p 2222 me@example.com
-    nvim-to my-ssh-alias
+    nvim-to YOUR_USER@YOUR_SERVER
+    nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
+    nvim-to YOUR_SSH_ALIAS
 
 ## Install (on the user's machine, not the server)
 
@@ -29,7 +29,7 @@ Any folder on PATH works; `~/.local/bin` needs no sudo.
 2. Check the config for secrets such as API keys. Everything in it except `.git` is copied to the server.
 3. Check that login works without a prompt:
 
-       ssh -o BatchMode=yes user@host true
+       ssh -o BatchMode=yes YOUR_USER@YOUR_SERVER true
 
    If it fails with "Permission denied", the key may need a passphrase. Ask the user to run `ssh-add` themselves or to run nvim-to in their own terminal. Do not ask for the passphrase or password.
 4. Check the local version: `nvim --version` must be 0.10.4 or later.
@@ -59,7 +59,7 @@ Any folder on PATH works; `~/.local/bin` needs no sudo.
 
 ## Verify
 
-    ssh user@host 'PATH=$PATH:$HOME/.local/bin; nvim --version | head -1'
+    ssh YOUR_USER@YOUR_SERVER 'PATH=$PATH:$HOME/.local/bin; nvim --version | head -1'
 
 ## Limits
 

@@ -27,6 +27,7 @@ p, ul, dl { max-width: 42rem; }
 code { font-size: .9em; }
 .cmd { display: flex; align-items: flex-start; margin: 1rem 0; max-width: 54rem; background: var(--pane); border: 1px solid var(--line); border-radius: .5rem; }
 pre { flex: 1; min-width: 0; margin: 0; padding: 1rem; overflow-x: auto; font-size: .92rem; line-height: 1.65; }
+var { font-style: normal; color: var(--green); border-bottom: 1px dashed; }
 .prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmd button { flex: none; margin: .55rem .55rem .55rem 0; min-height: 2.1rem; padding: 0 .8rem; border: 0; border-radius: .35rem; background: var(--green); color: var(--on); font: 600 .85rem system-ui, sans-serif; cursor: pointer; }
 .panes { display: grid; grid-template-columns: 2fr 3fr; border: 1px solid var(--line); border-radius: .5rem; background: var(--pane); overflow: hidden; margin: 1.5rem 0; }
@@ -50,18 +51,19 @@ footer { margin-top: 5rem; padding-block: 1.5rem 2.5rem; color: var(--soft); }
 <main>
   <h1>Your Neovim, on any server.</h1>
   <p class="lead">One command puts your Neovim on a Linux server: the same version, your config, your plugins.</p>
-  <div class="cmd"><pre tabindex="0"><code>nvim-to root@203.0.113.7</code></pre></div>
+  <div class="cmd fill"><pre tabindex="0"><code>nvim-to <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code></pre></div>
 
   <h2 id="start">Get started</h2>
   <p><b>Install it on your own machine.</b> It is one shell script, so you can <a href="https://github.com/domain80/nvim-to/blob/main/nvim-to">read it first</a>.</p>
   <div class="cmd"><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
 chmod +x nvim-to
 sudo mv nvim-to /usr/local/bin/</code></pre></div>
-  <p><b>Send your setup to a server.</b> Use whatever you would type after <code>ssh</code>. A key, a port or an alias from your SSH config all work.</p>
-  <div class="cmd"><pre tabindex="0"><code>nvim-to -i ~/.ssh/work -p 2222 me@example.com</code></pre></div>
-  <p><b>Log in and open a file.</b> The first start can take a moment while your config sets up its language tools.</p>
-  <div class="cmd"><pre tabindex="0"><code>ssh -i ~/.ssh/work -p 2222 me@example.com
-nvim notes.md</code></pre></div>
+  <p><b>Send your setup to a server.</b> Replace the <var>marked parts</var> with your own: the user name and address you already use with <code>ssh</code>.</p>
+  <div class="cmd fill"><pre tabindex="0"><code>nvim-to <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code></pre></div>
+  <p>If you need a key or a port to log in, add them the same way:</p>
+  <div class="cmd fill"><pre tabindex="0"><code>nvim-to -i ~/.ssh/<var>YOUR_KEY</var> -p <var>YOUR_PORT</var> <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code></pre></div>
+  <p>An alias from your SSH config works too.</p>
+  <p><b>Log in as you normally do and open a file with <code>nvim</code>.</b> The first start can take a moment while your config sets up its language tools.</p>
   <p>Changed your config? Run <code>nvim-to</code> again.</p>
 
   <h2 id="how">What happens</h2>
@@ -105,12 +107,12 @@ nvim notes.md</code></pre></div>
   <h2 id="agents">For AI agents</h2>
   <p>There is a plain-text guide with the exact commands, checks, exit codes and error messages: <a href="llms.txt">llms.txt</a>. To have your agent do it, paste this:</p>
   <div class="cmd prompt"><pre tabindex="0"><code>Read https://domain80.github.io/nvim-to/llms.txt
-and use nvim-to to put my Neovim setup on SERVER.
-Ask me before you change anything on it.</code></pre></div>
+and use nvim-to to put my Neovim setup on my server.
+Ask me which server, and ask again before you change it.</code></pre></div>
 </main>
 <footer>MIT licensed. Not affiliated with the Neovim project.</footer>
 <script>
-for (const box of document.querySelectorAll('.cmd')) {
+for (const box of document.querySelectorAll('.cmd:not(.fill)')) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'Copy';
