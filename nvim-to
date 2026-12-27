@@ -1,0 +1,131 @@
+#!/bin/sh
+# nvim-to: put your Neovim, at the same version and with your config, on a
+# server over SSH. https://github.com/domain80/nvim-to
+set -eu
+
+usage() {
+  cat <<'USAGE'
+Usage: nvim-to [ssh options] user@host
+
+Installs this machine's Neovim version and config on a Linux server.
+Everything you pass goes to ssh, so aliases, -i and -p work.
+
+  nvim-to root@203.0.113.7
+  nvim-to -i ~/.ssh/work -p 2222 me@example.com
+
+The config is $XDG_CONFIG_HOME/$NVIM_APPNAME (by default ~/.config/nvim).
+USAGE
+}
+
+die() { echo "nvim-to: $*" >&2; exit 1; }
+
+case ${1:-} in
+  '') usage >&2; exit 2 ;;
+  -h | --help) usage; exit 0 ;;
+esac
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}/${NVIM_APPNAME:-nvim}
+[ -d "$config" ] || die "no config at $config"
+command -v nvim >/dev/null || die "nvim is not installed here"
+
+# "NVIM v0.11.4" is release v0.11.4; "NVIM v0.12.0-dev-..." is a nightly build.
+found=$(nvim --version | sed -n '1s/^NVIM //p')
+case $found in
+  v*-*) version=nightly ;;
+  v*) version=$found ;;
+  *) die "can't tell this Neovim's version" ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM
+
+# This part runs on the server.
+cat > "$work/.nvim-to-setup" <<'SETUP'
+set -eu
+version=$1
+from=$(cd "$(dirname "$0")" && pwd)
+rm -f "$from/.nvim-to-setup"
+die() { echo "nvim-to: $*" >&2; exit 1; }
+
+[ "$(uname -s)" = Linux ] || die "the server must run Linux"
+case $(uname -m) in
+  x86_64) arch=x86_64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) die "Neovim has no download for $(uname -m)" ;;
+esac
+
+# git for plugins, a C compiler for syntax parsers, unzip for Mason, ripgrep for search.
+missing=
+for pair in git:git curl:curl tar:tar gzip:gzip unzip:unzip cc:gcc rg:ripgrep; do
+  command -v "${pair%%:*}" >/dev/null 2>&1 || missing="$missing ${pair#*:}"
+done
+if [ -n "$missing" ]; then
+  [ "$(id -u)" = 0 ] || die "install these on the server first:$missing"
+  echo "Installing$missing"
+  log=$(mktemp)
+  # $missing is a list, so it is split into words on purpose.
+  # shellcheck disable=SC2086
+  if command -v apt-get >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    { apt-get update && apt-get install -y --no-install-recommends ca-certificates libc6-dev $missing; } >"$log" 2>&1
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y --setopt=install_weak_deps=False $missing >"$log" 2>&1
+  else
+    die "install these on the server first:$missing"
+  fi || { tail -n 20 "$log" >&2; die "couldn't install$missing"; }
+  rm -f "$log"
+fi
+
+if [ "$(id -u)" = 0 ]; then opt=/opt bin=/usr/local/bin; else opt=$HOME/.local/opt bin=$HOME/.local/bin; fi
+have=$("$bin/nvim" --version 2>/dev/null | sed -n '1s/^NVIM //p') || have=
+if [ "$version" = nightly ] || [ "$have" != "$version" ]; then
+  echo "Installing Neovim $version"
+  new=$(mktemp -d)
+  curl -fsSL "https://github.com/neovim/neovim/releases/download/$version/nvim-linux-$arch.tar.gz" -o "$new/nvim.tar.gz" ||
+    die "couldn't download Neovim $version for $arch (0.10.4 or later is needed)"
+  tar -xzf "$new/nvim.tar.gz" -C "$new"
+  "$new/nvim-linux-$arch/bin/nvim" --version >/dev/null ||
+    die "this system is too old for Neovim's own build of $version"
+  mkdir -p "$opt" "$bin"
+  rm -rf "$opt/nvim-linux-$arch"
+  mv "$new/nvim-linux-$arch" "$opt/"
+  ln -sf "$opt/nvim-linux-$arch/bin/nvim" "$bin/nvim"
+  rm -rf "$new"
+fi
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}/nvim
+mkdir -p "$(dirname "$config")"
+# A config that nvim-to did not put here is kept, not overwritten.
+if [ -e "$config" ] || [ -L "$config" ]; then
+  if [ -e "$config/.from-nvim-to" ]; then
+    rm -rf "$config"
+  else
+    kept=$config.before-$(date +%Y%m%d-%H%M%S)
+    mv "$config" "$kept"
+    echo "Kept the config that was here as $kept"
+  fi
+fi
+cp -R "$from" "$config"
+chmod 755 "$config"
+touch "$config/.from-nvim-to"
+
+if [ -e "$config/lazy-lock.json" ]; then
+  echo "Downloading plugins"
+  "$bin/nvim" --headless "+Lazy! restore" +qa </dev/null >/dev/null 2>&1 ||
+    echo "Some plugins failed. Open nvim and run :Lazy to see which."
+fi
+case ":$PATH:" in
+  *":$bin:"*) ;;
+  *) echo "Add $bin to the server's PATH to run nvim." ;;
+esac
+echo "Done: Neovim $("$bin/nvim" --version | sed -n '1s/^NVIM //p')"
+SETUP
+
+# One connection, so a passphrase or password is asked for once. Links in the
+# config, as dotfile managers make them, are sent as the files they point to.
+tar --version 2>/dev/null | grep -q bsdtar && no_xattrs=--no-xattrs || no_xattrs=
+COPYFILE_DISABLE=1 tar ${no_xattrs:+"$no_xattrs"} --exclude .git --exclude .DS_Store -chzf "$work/config.tgz" \
+  -C "$work" .nvim-to-setup -C "$config" .
+# shellcheck disable=SC2029 # $version is meant to be filled in here.
+ssh "$@" "sh -c 'd=\$(mktemp -d) && tar -xzf - -C \$d && sh \$d/.nvim-to-setup $version; s=\$?; rm -rf \$d; exit \$s'" < "$work/config.tgz"

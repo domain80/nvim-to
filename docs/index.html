@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nvim-to: your Neovim on any server</title>
+<meta name="description" content="Put your Neovim on a Linux server, at the same version and with your config, in one command.">
+<link rel="alternate" type="text/plain" href="llms.txt" title="Guide for AI agents">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23176b3a'/%3E%3Cpath d='M4 4l4 4-4 4M9 12h4' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: light dark; --bg: #f6f8f5; --text: #17201a; --soft: #566159; --line: #d3dbd4; --pane: #fff; --green: #176b3a; --on: #fff; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1411; --text: #e4ebe5; --soft: #9aa79d; --line: #2b352e; --pane: #161d18; --green: #7fd09b; --on: #0f1411; } }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.6 system-ui, sans-serif; }
+main, header, footer { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
+header { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.5rem; padding-block: 1.25rem; }
+header b, code, pre { font-family: var(--mono); }
+nav { display: flex; gap: 1.25rem; }
+a { color: var(--green); text-underline-offset: .2em; }
+a:focus-visible, button:focus-visible, pre:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); line-height: 1.08; letter-spacing: -.025em; margin: 3.5rem 0 1rem; max-width: 15ch; text-wrap: balance; }
+h2 { font-size: 1.6rem; line-height: 1.2; letter-spacing: -.015em; margin: 4.5rem 0 .75rem; }
+p, ul, dl { max-width: 42rem; }
+.lead { font-size: 1.2rem; color: var(--soft); margin: 0 0 1.75rem; }
+code { font-size: .9em; }
+.cmd { display: flex; align-items: flex-start; margin: 1rem 0; max-width: 54rem; background: var(--pane); border: 1px solid var(--line); border-radius: .5rem; }
+pre { flex: 1; min-width: 0; margin: 0; padding: 1rem; overflow-x: auto; font-size: .92rem; line-height: 1.65; }
+.prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd button { flex: none; margin: .55rem .55rem .55rem 0; min-height: 2.1rem; padding: 0 .8rem; border: 0; border-radius: .35rem; background: var(--green); color: var(--on); font: 600 .85rem system-ui, sans-serif; cursor: pointer; }
+.panes { display: grid; grid-template-columns: 2fr 3fr; border: 1px solid var(--line); border-radius: .5rem; background: var(--pane); overflow: hidden; margin: 1.5rem 0; }
+.panes section { padding: 1.1rem 1.25rem 1.35rem; }
+.panes section + section { border-left: 1px solid var(--line); }
+.panes h3 { margin: 0 0 .75rem; font: 600 .95rem var(--mono); color: var(--green); }
+.panes ul, .panes ol { margin: 0; padding-left: 1.2rem; }
+.panes li + li { margin-top: .5rem; }
+dt { font-weight: 650; margin-top: 1.4rem; }
+dd { margin: .2rem 0 0; color: var(--soft); }
+dd code { color: var(--text); }
+footer { margin-top: 5rem; padding-block: 1.5rem 2.5rem; color: var(--soft); }
+@media (max-width: 40rem) { .panes { grid-template-columns: 1fr; } .panes section + section { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <b>nvim-to</b>
+  <nav><a href="#agents">For AI agents</a><a href="https://github.com/domain80/nvim-to">GitHub</a></nav>
+</header>
+<main>
+  <h1>Your Neovim, on any server.</h1>
+  <p class="lead">One command puts your Neovim on a Linux server: the same version, your config, your plugins.</p>
+  <div class="cmd"><pre tabindex="0"><code>nvim-to root@203.0.113.7</code></pre></div>
+
+  <h2 id="start">Get started</h2>
+  <p><b>Install it on your own machine.</b> It is one shell script, so you can <a href="https://github.com/domain80/nvim-to/blob/main/nvim-to">read it first</a>.</p>
+  <div class="cmd"><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
+chmod +x nvim-to
+sudo mv nvim-to /usr/local/bin/</code></pre></div>
+  <p><b>Send your setup to a server.</b> Use whatever you would type after <code>ssh</code>. A key, a port or an alias from your SSH config all work.</p>
+  <div class="cmd"><pre tabindex="0"><code>nvim-to -i ~/.ssh/work -p 2222 me@example.com</code></pre></div>
+  <p><b>Log in and open a file.</b> The first start can take a moment while your config sets up its language tools.</p>
+  <div class="cmd"><pre tabindex="0"><code>ssh -i ~/.ssh/work -p 2222 me@example.com
+nvim notes.md</code></pre></div>
+  <p>Changed your config? Run <code>nvim-to</code> again.</p>
+
+  <h2 id="how">What happens</h2>
+  <p>Everything goes over one SSH connection, so you type your passphrase once.</p>
+  <div class="panes">
+    <section>
+      <h3>your machine</h3>
+      <ul>
+        <li>Checks which Neovim version you run</li>
+        <li>Packs <code>~/.config/nvim</code>, without <code>.git</code></li>
+        <li>Sends both over SSH</li>
+      </ul>
+    </section>
+    <section>
+      <h3>the server</h3>
+      <ol>
+        <li>Installs missing tools, such as git and a C compiler</li>
+        <li>Downloads the same Neovim version from its official releases</li>
+        <li>Sets aside any config already there, then adds yours</li>
+        <li>Installs your plugins at the versions in <code>lazy-lock.json</code></li>
+      </ol>
+    </section>
+  </div>
+
+  <h2 id="know">Before you run it</h2>
+  <dl>
+    <dt>Is there a secret in your config?</dt>
+    <dd>The whole folder is copied. Take API keys out first if you don't want them on the server.</dd>
+    <dt>Which servers work?</dt>
+    <dd>Linux on x86_64 or arm64. Alpine doesn't, because Neovim's own builds don't run there. As root on a system with <code>apt</code> or <code>dnf</code>, missing tools are installed for you. Otherwise you get a list of what to install.</dd>
+    <dt>What if the server already has a Neovim config?</dt>
+    <dd>It is renamed to <code>nvim.before-</code> and the date, not deleted.</dd>
+    <dt>Can I edit the config on the server?</dt>
+    <dd>You can, but the next run replaces it. Make changes on your own machine.</dd>
+    <dt>Do I need lazy.nvim?</dt>
+    <dd>No. With <a href="https://github.com/folke/lazy.nvim">lazy.nvim</a>, plugins are ready when the command finishes. Other plugin managers do their setup when you first open Neovim.</dd>
+    <dt>How do I remove it?</dt>
+    <dd>The <a href="https://github.com/domain80/nvim-to#uninstall-from-a-server">README</a> lists what to delete.</dd>
+  </dl>
+
+  <h2 id="agents">For AI agents</h2>
+  <p>There is a plain-text guide with the exact commands, checks, exit codes and error messages: <a href="llms.txt">llms.txt</a>. To have your agent do it, paste this:</p>
+  <div class="cmd prompt"><pre tabindex="0"><code>Read https://domain80.github.io/nvim-to/llms.txt
+and use nvim-to to put my Neovim setup on SERVER.
+Ask me before you change anything on it.</code></pre></div>
+</main>
+<footer>MIT licensed. Not affiliated with the Neovim project.</footer>
+<script>
+for (const box of document.querySelectorAll('.cmd')) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Copy';
+  button.setAttribute('aria-live', 'polite');
+  button.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(box.querySelector('code').textContent); button.textContent = 'Copied'; }
+    catch { button.textContent = 'Select it'; getSelection().selectAllChildren(box.querySelector('code')); }
+    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+  });
+  box.append(button);
+}
+</script>
+</body>
+</html>

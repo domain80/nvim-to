@@ -1,0 +1,68 @@
+# nvim-to
+
+> A shell script that installs the local machine's Neovim version and config on a Linux server over SSH. One command, safe to run again.
+
+This file is for AI agents. People can read https://domain80.github.io/nvim-to/.
+Source: https://github.com/domain80/nvim-to (one file, `nvim-to`, POSIX sh).
+
+## Command
+
+    nvim-to [ssh options] user@host
+
+All arguments are passed to `ssh` unchanged. Examples:
+
+    nvim-to root@203.0.113.7
+    nvim-to -i ~/.ssh/work -p 2222 me@example.com
+    nvim-to my-ssh-alias
+
+## Install (on the user's machine, not the server)
+
+    curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
+    chmod +x nvim-to
+    sudo mv nvim-to /usr/local/bin/
+
+Any folder on PATH works; `~/.local/bin` needs no sudo.
+
+## Before running
+
+1. Get the user's agreement and the exact host. This changes the server: it installs packages and Neovim, and replaces the Neovim config.
+2. Check the config for secrets such as API keys. Everything in it except `.git` is copied to the server.
+3. Check that login works without a prompt:
+
+       ssh -o BatchMode=yes user@host true
+
+   If it fails with "Permission denied", the key may need a passphrase. Ask the user to run `ssh-add` themselves or to run nvim-to in their own terminal. Do not ask for the passphrase or password.
+4. Check the local version: `nvim --version` must be 0.10.4 or later.
+
+## What it changes on the server
+
+- Missing tools (git, curl, tar, gzip, unzip, gcc, ripgrep) are installed with apt or dnf, only when logged in as root.
+- Neovim goes to /opt/nvim-linux-<arch>, linked from /usr/local/bin/nvim (root), or to ~/.local/opt and ~/.local/bin (other users).
+- The config goes to ~/.config/nvim. A config nvim-to did not put there is renamed to ~/.config/nvim.before-<date>. One it did put there is replaced.
+- If the config has lazy-lock.json, plugins are installed at those versions with `:Lazy! restore`.
+
+## Exit codes
+
+- 0: done. The last line is `Done: Neovim v...`.
+- 1: something is missing or unsupported. The message starts with `nvim-to:` and says what.
+- 2: no host was given.
+- 255: ssh could not connect or log in.
+- Any other code comes from a command that failed on the server.
+
+## Messages and what to do
+
+- `install these on the server first: ...`: not logged in as root, or no apt or dnf. Ask the user to install the listed packages, then run it again.
+- `couldn't download Neovim ...`: the server has no internet access, or the local version has no Linux release.
+- `this system is too old for Neovim's own build`: the server's glibc is too old, or it uses musl (Alpine). nvim-to can't help there.
+- `Add ~/.local/bin to the server's PATH`: Neovim is installed; the user's shell profile needs the change.
+- `Some plugins failed`: the rest is in place. Open nvim on the server and run `:Lazy`.
+
+## Verify
+
+    ssh user@host 'PATH=$PATH:$HOME/.local/bin; nvim --version | head -1'
+
+## Limits
+
+- Server: Linux with glibc on x86_64 or arm64.
+- Changes made to the config on the server are lost on the next run.
+- Plugins are restored only for lazy.nvim. Other plugin managers run when Neovim is first opened.
