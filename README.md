@@ -77,6 +77,14 @@ chmod +x nvim-to
 sudo mv nvim-to /usr/local/bin/
 ```
 
+For fish, add tab completion (the command, `pull`, its options, ssh options and your ssh hosts, each with a short hint):
+
+```sh
+nvim-to completions install
+```
+
+It writes `~/.config/fish/completions/nvim-to.fish`, so every new fish shell has it. `nvim-to completions fish` prints it instead.
+
 ## What it does on the server
 
 1. Installs the tools a config usually needs, if they are missing: git, curl, unzip, a C compiler and ripgrep. It does this only as root, with `apt` or `dnf`. Otherwise it tells you what to install and stops.
