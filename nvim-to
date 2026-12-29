@@ -6,6 +6,7 @@ set -eu
 usage() {
   cat <<'USAGE'
 Usage: nvim-to [ssh options] user@host
+       nvim-to pull [--dir PATH]... [--into DIR] [--replace] [ssh options] user@host
 
 Installs this machine's Neovim version and config on a Linux server.
 Everything you pass goes to ssh, so aliases, -i and -p work.
@@ -14,14 +15,147 @@ Everything you pass goes to ssh, so aliases, -i and -p work.
   nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
 
 The config is $XDG_CONFIG_HOME/$NVIM_APPNAME (by default ~/.config/nvim).
+
+nvim-to pull copies a config from the server to this machine instead. It
+never overwrites what you have here:
+
+  nvim-to pull YOUR_USER@YOUR_SERVER
+  nvim-to pull --dir ~/.config/nvim --dir ~/.config/nvim-work YOUR_SERVER
+
+  --dir PATH   a config directory on the server (repeat it for several).
+               Default: its Neovim config, $XDG_CONFIG_HOME/nvim or ~/.config/nvim.
+  --into DIR   where to put it here. Default: ~/.config/nvim-from-HOST, which
+               you can try with NVIM_APPNAME=nvim-from-HOST nvim.
+               With several --dir, each goes in its own folder inside DIR.
+  --replace    make the pulled config your config here instead. Your current
+               one is renamed to nvim.before-<date>, not deleted. One --dir only.
 USAGE
 }
 
 die() { echo "nvim-to: $*" >&2; exit 1; }
 
+# Quote a string so the server's shell reads it back as one word.
+shq() {
+  q="'" s=$1 out=
+  while :; do
+    case $s in
+      *"$q"*) out="$out${s%%"$q"*}$q\\$q$q"; s=${s#*"$q"} ;;
+      *) break ;;
+    esac
+  done
+  printf "'%s'" "$out$s"
+}
+
+pull() {
+  into= replace=0
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' INT TERM
+  : > "$work/dirs"
+
+  # Take our own options out; what is left goes to ssh, in order.
+  n=$#
+  while [ "$n" -gt 0 ]; do
+    a=$1; shift; n=$((n - 1))
+    case $a in
+      --dir | --into)
+        [ "$n" -gt 0 ] || die "$a needs a value"
+        v=$1; shift; n=$((n - 1))
+        if [ "$a" = --dir ]; then printf '%s\n' "$v" >> "$work/dirs"; else into=$v; fi ;;
+      --dir=*) printf '%s\n' "${a#--dir=}" >> "$work/dirs" ;;
+      --into=*) into=${a#--into=} ;;
+      --replace) replace=1 ;;
+      *) set -- "$@" "$a" ;;
+    esac
+  done
+  [ $# -gt 0 ] || { usage >&2; exit 2; }
+  command -v tar >/dev/null || die "tar is not installed here"
+
+  # No --dir: pull the server's own Neovim config (an empty path means that).
+  [ -s "$work/dirs" ] || printf '\n' > "$work/dirs"
+  count=$(wc -l < "$work/dirs" | tr -d ' ')
+  [ "$replace" = 0 ] || [ "$count" = 1 ] || die "--replace works with one --dir"
+
+  for last; do :; done
+  label=$(printf %s "${last#*@}" | tr -c 'A-Za-z0-9._-' '-')
+  cfg_home=${XDG_CONFIG_HOME:-$HOME/.config}
+  [ -n "$into" ] || into=$cfg_home/nvim-from-$label
+
+  if [ "$replace" = 0 ] && [ -e "$into" ]; then
+    [ -d "$into" ] && [ -z "$(ls -A "$into")" ] ||
+      die "$into already exists. Use --into with another folder, or --replace."
+  fi
+
+  # Pieces of the command that runs on the server (in sh, over ssh).
+  tilde='case $d in "~") d=$HOME;; "~/"*) d=$HOME/${d#"~/"};; esac'
+  check='[ -d "$d" ] || { echo "nvim-to: no directory at $d on the server" >&2; exit 3; }'
+  send='tar -C "$d" -chzf - --exclude=.git --exclude=.from-nvim-to .'
+
+  stage=$work/stage
+  mkdir -p "$stage"
+  i=0
+  while IFS= read -r p <&3; do
+    i=$((i + 1))
+    if [ -z "$p" ]; then
+      remote='d=${XDG_CONFIG_HOME:-$HOME/.config}/nvim'
+      name=nvim
+    else
+      quoted=$(shq "$p")
+      remote="d=$quoted; $tilde"
+      name=$(basename "${p%/}")
+      case $name in '~' | / | '') name=home ;; esac
+    fi
+    remote="$remote; $check; $send"
+
+    if [ "$count" = 1 ]; then
+      out=$stage
+    else
+      out=$stage/$name; k=1
+      while [ -e "$out" ]; do k=$((k + 1)); out=$stage/$name-$k; done
+      mkdir -p "$out"
+    fi
+    what=$p
+    [ -n "$what" ] || what="the server's Neovim config"
+    echo "Pulling $what"
+    # shellcheck disable=SC2029 # $remote is meant to be filled in here.
+    # The server's login shell may not be sh (fish, for one), so run it in sh.
+    ssh "$@" "sh -c $(shq "$remote")" > "$work/pull$i.tgz" || die "couldn't read the config from the server"
+    [ -s "$work/pull$i.tgz" ] || die "the server sent nothing"
+    # Links in the server's config were sent as the files they point to, so
+    # nothing here can point outside the folder. tar drops absolute paths and
+    # refuses "..".
+    tar -xzf "$work/pull$i.tgz" -C "$out" || die "couldn't unpack what the server sent"
+  done 3< "$work/dirs"
+
+  if [ "$replace" = 1 ]; then
+    dest=$cfg_home/${NVIM_APPNAME:-nvim}
+    mkdir -p "$cfg_home"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      kept=$dest.before-$(date +%Y%m%d-%H%M%S)
+      mv "$dest" "$kept"
+      echo "Kept your config as $kept"
+    fi
+  else
+    dest=$into
+    [ ! -d "$dest" ] || rmdir "$dest"
+    mkdir -p "$(dirname "$dest")"
+  fi
+  mv "$stage" "$dest"
+  chmod 755 "$dest"
+
+  echo "Done: $dest"
+  case $dest in
+    "$cfg_home"/*/*) ;;
+    "$cfg_home"/*) [ "$replace" = 1 ] || [ "$count" != 1 ] ||
+      echo "Try it without touching your own: NVIM_APPNAME=${dest#"$cfg_home"/} nvim" ;;
+  esac
+  [ ! -e "$dest/lazy-lock.json" ] || echo "Open nvim and run :Lazy restore to get the plugins at the server's versions."
+}
+
 case ${1:-} in
   '') usage >&2; exit 2 ;;
   -h | --help) usage; exit 0 ;;
+  pull) shift; pull "$@"; exit ;;
 esac
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/${NVIM_APPNAME:-nvim}

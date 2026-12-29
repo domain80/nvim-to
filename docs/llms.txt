@@ -15,6 +15,23 @@ All arguments are passed to `ssh` unchanged. Forms (words in capitals are placeh
     nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
     nvim-to YOUR_SSH_ALIAS
 
+## Pull (server to this machine)
+
+    nvim-to pull [--dir PATH]... [--into DIR] [--replace] [ssh options] user@host
+
+Copies a config directory from the server to the user's machine. It changes nothing on the server and never overwrites the user's config.
+
+    nvim-to pull YOUR_USER@YOUR_SERVER
+    nvim-to pull --dir ~/.config/nvim --dir ~/.config/nvim-work YOUR_SSH_ALIAS
+    nvim-to pull --replace -p YOUR_PORT YOUR_USER@YOUR_SERVER
+
+- Without `--dir` it pulls the server's `$XDG_CONFIG_HOME/nvim` (default ~/.config/nvim). `--dir` can be repeated; `~/` means the server's home.
+- Default destination: `~/.config/nvim-from-HOST`. It must not exist (or must be empty), else the command stops. With several `--dir`, each goes in its own subfolder. `--into DIR` sets the destination.
+- `--replace` installs the pulled config as the user's own (`$XDG_CONFIG_HOME/$NVIM_APPNAME`). The old one is renamed to `nvim.before-<date>`. One `--dir` only. Get the user's agreement first.
+- `.git` is left out and links are sent as the files they point to. Secrets in the server's config come to this machine.
+- Plugins are not copied. If the config has lazy-lock.json, tell the user to run `:Lazy restore` in nvim.
+- Exit 1 with `nvim-to: no directory at PATH on the server` means the path is wrong; 255 means ssh could not connect.
+
 ## Install (on the user's machine, not the server)
 
     curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to

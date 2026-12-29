@@ -65,6 +65,9 @@ sudo mv nvim-to /usr/local/bin/</code></pre></div>
   <p>An alias from your SSH config works too.</p>
   <p><b>Log in as you normally do and open a file with <code>nvim</code>.</b> The first start can take a moment while your config sets up its language tools.</p>
   <p>Changed your config? Run <code>nvim-to</code> again.</p>
+  <p><b>Bring a config back from a server.</b> It goes into a new folder and never overwrites your own:</p>
+  <div class="cmd fill"><pre tabindex="0"><code>nvim-to pull <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code></pre></div>
+  <p>Try it with <code>NVIM_APPNAME=nvim-from-<var>YOUR_SERVER</var> nvim</code>. Use <code>--dir</code> to name other config directories on the server, <code>--into</code> to choose the folder here, or <code>--replace</code> to make it your config (yours is renamed to <code>nvim.before-</code> and the date).</p>
 
   <h2 id="how">What happens</h2>
   <p>Everything goes over one SSH connection, so you type your passphrase once.</p>
