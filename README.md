@@ -77,13 +77,7 @@ chmod +x nvim-to
 sudo mv nvim-to /usr/local/bin/
 ```
 
-For fish, add tab completion (the command, `pull`, its options, ssh options and your ssh hosts, each with a short hint):
-
-```sh
-nvim-to completions install
-```
-
-It writes `~/.config/fish/completions/nvim-to.fish`, so every new fish shell has it. `nvim-to completions fish` prints it instead.
+If you use fish, tab completion sets itself up the first time you run `nvim-to`: the command, `pull`, its options, ssh options and your ssh hosts, each with a short hint. It writes `~/.config/fish/completions/nvim-to.fish`, says so, and keeps it up to date with new versions. A file you delete stays deleted, a file that isn't ours is left alone, and `NVIM_TO_NO_COMPLETIONS=1` turns it off. `nvim-to completions install` does it on request, and `nvim-to completions fish` prints the completions.
 
 ## What it does on the server
 

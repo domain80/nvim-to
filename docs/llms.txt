@@ -47,7 +47,7 @@ Copies a config to the user's machine. It never overwrites the user's config and
 
 Any folder on PATH works; `~/.local/bin` needs no sudo.
 
-For fish users, `nvim-to completions install` writes tab completions to ~/.config/fish/completions/nvim-to.fish (`nvim-to completions fish` prints them). It changes nothing else.
+On a machine with fish, the first run of nvim-to writes tab completions to ~/.config/fish/completions/nvim-to.fish and says so on stderr (later versions refresh the file; a deleted or foreign file is left alone; NVIM_TO_NO_COMPLETIONS=1 turns it off). `nvim-to completions install` does it on request and `nvim-to completions fish` prints them. Nothing else outside the config is changed.
 
 ## Before running
 

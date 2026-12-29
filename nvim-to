@@ -3,7 +3,7 @@
 # server over SSH. https://github.com/domain80/nvim-to
 set -eu
 
-nvim_to_version=1.3.0
+nvim_to_version=1.3.1
 
 usage() {
   cat <<'USAGE'
@@ -115,6 +115,27 @@ complete -c nvim-to -n $pulling -a 'https://github.com/ https://gitlab.com/ git@
 complete -c nvim-to -n '__fish_seen_subcommand_from completions' -a fish -d 'Print the fish completions'
 complete -c nvim-to -n '__fish_seen_subcommand_from completions' -a install -d 'Install them for fish'
 EOF_FISH
+}
+
+# The first time nvim-to runs on a machine with fish, set up its completions.
+# Later runs refresh them only if this file still starts with our header, and
+# a file you deleted stays deleted. NVIM_TO_NO_COMPLETIONS=1 turns it off.
+auto_completions() {
+  [ -z "${NVIM_TO_NO_COMPLETIONS:-}" ] || return 0
+  command -v fish >/dev/null 2>&1 || return 0
+  cdir=${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions
+  cfile=$cdir/nvim-to.fish
+  cmark=${XDG_STATE_HOME:-$HOME/.local/state}/nvim-to/completions-offered
+  if [ -e "$cfile" ]; then
+    head -n 1 "$cfile" | grep -q '^# Completions for nvim-to' || return 0
+    print_fish_completions | cmp -s - "$cfile" && return 0
+  elif [ -e "$cmark" ]; then
+    return 0
+  fi
+  mkdir -p "$cdir" "$(dirname "$cmark")" 2>/dev/null || return 0
+  print_fish_completions > "$cfile" 2>/dev/null || return 0
+  : > "$cmark"
+  echo "nvim-to: set up fish completions in $cfile (NVIM_TO_NO_COMPLETIONS=1 turns this off)." >&2
 }
 
 # What kind of source is this: a server over ssh, a git repository, or a link
@@ -376,9 +397,11 @@ case ${1:-} in
   '') usage >&2; exit 2 ;;
   -h | --help) usage; exit 0 ;;
   -v | --version) echo "nvim-to $nvim_to_version"; exit 0 ;;
-  pull) shift; pull "$@"; exit ;;
+  pull) shift; auto_completions || true; pull "$@"; exit ;;
   completions) shift; completions "$@"; exit ;;
 esac
+
+auto_completions || true
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/${NVIM_APPNAME:-nvim}
 [ -d "$config" ] || die "no config at $config"
