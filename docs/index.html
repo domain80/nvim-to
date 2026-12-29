@@ -55,7 +55,7 @@ footer { margin-top: 5rem; padding-block: 1.5rem 2.5rem; color: var(--soft); }
 
   <h2 id="start">Get started</h2>
   <p><b>Install it on your own machine.</b> It is one shell script, so you can <a href="https://github.com/domain80/nvim-to/blob/main/nvim-to">read it first</a>.</p>
-  <div class="cmd"><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
+  <div class="cmd"><pre tabindex="0"><code>curl -fsSL https://github.com/domain80/nvim-to/releases/latest/download/nvim-to -o nvim-to
 chmod +x nvim-to
 sudo mv nvim-to /usr/local/bin/</code></pre></div>
   <p><b>Send your setup to a server.</b> Replace the <var>marked parts</var> with your own: the user name and address you already use with <code>ssh</code>.</p>
@@ -65,9 +65,9 @@ sudo mv nvim-to /usr/local/bin/</code></pre></div>
   <p>An alias from your SSH config works too.</p>
   <p><b>Log in as you normally do and open a file with <code>nvim</code>.</b> The first start can take a moment while your config sets up its language tools.</p>
   <p>Changed your config? Run <code>nvim-to</code> again.</p>
-  <p><b>Bring a config back from a server.</b> It goes into a new folder and never overwrites your own:</p>
-  <div class="cmd fill"><pre tabindex="0"><code>nvim-to pull <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code></pre></div>
-  <p>Try it with <code>NVIM_APPNAME=nvim-from-<var>YOUR_SERVER</var> nvim</code>. Use <code>--dir</code> to name other config directories on the server, <code>--into</code> to choose the folder here, or <code>--replace</code> to make it your config (yours is renamed to <code>nvim.before-</code> and the date).</p>
+  <p><b>Bring a config to a new computer.</b> Pull it from a git repository, a link to an archive, or a server. It goes into a new folder and never overwrites your own:</p>
+  <div class="cmd fill"><pre tabindex="0"><code>nvim-to pull <var>YOUR_NAME</var>/<var>YOUR_REPO</var></code></pre></div>
+  <p>That is a repository on GitHub. Any address <code>git clone</code> accepts works, and so does a link to a <code>.tar.gz</code> or <code>.zip</code> file, or a server (<code>nvim-to pull <var>YOUR_USER</var>@<var>YOUR_SERVER</var></code>). Try the result with <code>NVIM_APPNAME=nvim-from-<var>YOUR_REPO</var> nvim</code>. Use <code>--dir</code> to name the config folder inside a repository, <code>--ref</code> for a branch or tag, <code>--into</code> to choose the folder here, or <code>--replace</code> to make it your config (yours is renamed to <code>nvim.before-</code> and the date).</p>
 
   <h2 id="how">What happens</h2>
   <p>Everything goes over one SSH connection, so you type your passphrase once.</p>

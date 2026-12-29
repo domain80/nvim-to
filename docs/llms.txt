@@ -15,26 +15,33 @@ All arguments are passed to `ssh` unchanged. Forms (words in capitals are placeh
     nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
     nvim-to YOUR_SSH_ALIAS
 
-## Pull (server to this machine)
+## Pull (bring a config to this machine)
 
-    nvim-to pull [--dir PATH]... [--into DIR] [--replace] [ssh options] user@host
+    nvim-to pull [--dir PATH]... [--into DIR] [--ref REF] [--replace] SOURCE
 
-Copies a config directory from the server to the user's machine. It changes nothing on the server and never overwrites the user's config.
+Copies a config to the user's machine. It never overwrites the user's config and changes nothing on the source. SOURCE is detected from its form:
 
-    nvim-to pull YOUR_USER@YOUR_SERVER
-    nvim-to pull --dir ~/.config/nvim --dir ~/.config/nvim-work YOUR_SSH_ALIAS
-    nvim-to pull --replace -p YOUR_PORT YOUR_USER@YOUR_SERVER
+- git repository: `OWNER/REPO` (GitHub), `https://host/owner/repo.git`, `git@host:owner/repo.git`, `ssh://host/path`, a local repository path, or a GitHub/GitLab folder link `https://github.com/OWNER/REPO/tree/BRANCH/FOLDER` (pulls that folder on that branch). Without git installed, GitHub repositories are fetched as an archive with curl.
+- archive link: an http(s) URL ending in `.tar.gz`, `.tgz`, `.tar` or `.zip` (a query string is fine). Downloaded with curl and unpacked. Needs curl, and unzip for zip.
+- server: `user@host` or an ssh alias; ssh options are allowed (`-i`, `-p`).
 
-- Without `--dir` it pulls the server's `$XDG_CONFIG_HOME/nvim` (default ~/.config/nvim). `--dir` can be repeated; `~/` means the server's home.
-- Default destination: `~/.config/nvim-from-HOST`. It must not exist (or must be empty), else the command stops. With several `--dir`, each goes in its own subfolder. `--into DIR` sets the destination.
-- `--replace` installs the pulled config as the user's own (`$XDG_CONFIG_HOME/$NVIM_APPNAME`). The old one is renamed to `nvim.before-<date>`. One `--dir` only. Get the user's agreement first.
-- `.git` is left out and links are sent as the files they point to. Secrets in the server's config come to this machine.
+    nvim-to pull YOUR_NAME/YOUR_REPO
+    nvim-to pull --ref YOUR_BRANCH --dir .config/nvim https://gitlab.com/YOUR_NAME/YOUR_DOTFILES.git
+    nvim-to pull https://example.com/YOUR_CONFIG.tar.gz
+    nvim-to pull -p YOUR_PORT YOUR_USER@YOUR_SERVER
+    nvim-to pull --replace YOUR_NAME/YOUR_REPO
+
+- `--dir PATH`: the config folder inside the repository or archive, or on the server (repeatable; `~/` is the server's home). Default: for a repository or archive, the first of the top folder, `.config/nvim`, `nvim` that holds init.lua or init.vim; for a server, ~/.config/nvim. If none is found the command stops and asks for `--dir`. `..` is refused.
+- `--into DIR`: destination. Default `~/.config/nvim-from-NAME` (NAME from the repository, archive or host). It must not exist or must be empty, else the command stops. With several `--dir`, each goes in its own subfolder.
+- `--ref REF`: branch or tag, git only.
+- `--replace`: installs the pulled config as the user's own (`$XDG_CONFIG_HOME/$NVIM_APPNAME`); the old one is renamed to `nvim.before-<date>`. One `--dir` only. Get the user's agreement first.
+- `.git` is left out. Symbolic links from a repository or archive are removed (a message says how many); links from a server were sent as the files they point to. Secrets in the source come to this machine.
 - Plugins are not copied. If the config has lazy-lock.json, tell the user to run `:Lazy restore` in nvim.
-- Exit 1 with `nvim-to: no directory at PATH on the server` means the path is wrong; 255 means ssh could not connect.
+- Exit 1: the message starts with `nvim-to:` (no config found, destination exists, download or clone failed, ...). On a server, `no directory at PATH on the server` means a wrong path and 255 means ssh could not connect.
 
 ## Install (on the user's machine, not the server)
 
-    curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
+    curl -fsSL https://github.com/domain80/nvim-to/releases/latest/download/nvim-to -o nvim-to
     chmod +x nvim-to
     sudo mv nvim-to /usr/local/bin/
 

@@ -3,10 +3,13 @@
 # server over SSH. https://github.com/domain80/nvim-to
 set -eu
 
+nvim_to_version=1.2.0
+
 usage() {
   cat <<'USAGE'
 Usage: nvim-to [ssh options] user@host
-       nvim-to pull [--dir PATH]... [--into DIR] [--replace] [ssh options] user@host
+       nvim-to pull [--dir PATH]... [--into DIR] [--ref REF] [--replace] SOURCE
+       nvim-to --version
 
 Installs this machine's Neovim version and config on a Linux server.
 Everything you pass goes to ssh, so aliases, -i and -p work.
@@ -16,17 +19,24 @@ Everything you pass goes to ssh, so aliases, -i and -p work.
 
 The config is $XDG_CONFIG_HOME/$NVIM_APPNAME (by default ~/.config/nvim).
 
-nvim-to pull copies a config from the server to this machine instead. It
-never overwrites what you have here:
+nvim-to pull copies a config to this machine instead. It never overwrites what
+you have here. SOURCE can be:
 
-  nvim-to pull YOUR_USER@YOUR_SERVER
-  nvim-to pull --dir ~/.config/nvim --dir ~/.config/nvim-work YOUR_SERVER
+  a server         nvim-to pull YOUR_USER@YOUR_SERVER   (ssh options allowed)
+  a git repository nvim-to pull OWNER/REPO               (GitHub)
+                   nvim-to pull https://example.com/you/nvim.git
+                   nvim-to pull git@github.com:OWNER/REPO.git
+                   a link to a folder: https://github.com/OWNER/REPO/tree/main/nvim
+  an archive link  nvim-to pull https://example.com/nvim.tar.gz   (.tar.gz .tgz .tar .zip)
 
-  --dir PATH   a config directory on the server (repeat it for several).
-               Default: its Neovim config, $XDG_CONFIG_HOME/nvim or ~/.config/nvim.
-  --into DIR   where to put it here. Default: ~/.config/nvim-from-HOST, which
-               you can try with NVIM_APPNAME=nvim-from-HOST nvim.
+  --dir PATH   a config folder on the server or inside the repository or archive
+               (repeat it for several). Default: the server's Neovim config, or
+               the repository's, found by its init.lua (at the top, in
+               .config/nvim or in nvim).
+  --into DIR   where to put it here. Default: ~/.config/nvim-from-NAME, which
+               you can try with NVIM_APPNAME=nvim-from-NAME nvim.
                With several --dir, each goes in its own folder inside DIR.
+  --ref REF    a branch or tag of the repository. Default: its main branch.
   --replace    make the pulled config your config here instead. Your current
                one is renamed to nvim.before-<date>, not deleted. One --dir only.
 USAGE
@@ -46,8 +56,60 @@ shq() {
   printf "'%s'" "$out$s"
 }
 
+# What kind of source is this: a server over ssh, a git repository, or a link
+# to an archive (.tar.gz, .tgz, .tar, .zip)?
+source_kind() {
+  u=${1%%[?#]*}
+  case $1 in *@\[*) echo ssh; return ;; esac # user@[ipv6 address]
+  case $u in
+    http://*.tar.gz | http://*.tgz | http://*.tar | http://*.zip | \
+    https://*.tar.gz | https://*.tgz | https://*.tar | https://*.zip) echo archive ;;
+    ssh://*/*) echo git ;; # ssh://host/path is a repository, ssh://host is a server
+    ssh://*) echo ssh ;;
+    *://*) echo git ;;
+    *@*:*) echo git ;; # git@github.com:owner/repo
+    *.git) echo git ;;
+    /* | ./* | ../*) if [ -d "$1" ]; then echo git; else echo ssh; fi ;;
+    */*) echo git ;; # owner/repo means GitHub, or a local folder
+    *) echo ssh ;;
+  esac
+}
+
+# Turn what the user typed into a clone URL, plus a branch and folder when it
+# was a web link such as https://github.com/OWNER/REPO/tree/BRANCH/FOLDER.
+# Sets g_url, g_ref and g_sub.
+normalize_git() {
+  g_url=$1 g_ref= g_sub=
+  case $1 in
+    https://github.com/*/*/tree/* | https://gitlab.com/*/*/-/tree/*)
+      r=${1#https://}
+      host=${r%%/*}; r=${r#*/}
+      owner=${r%%/*}; r=${r#*/}
+      repo=${r%%/*}; r=${r#*/}
+      r=${r#-/}; r=${r#tree/}; r=${r%/}
+      g_ref=${r%%/*}
+      if [ "$g_ref" != "$r" ]; then g_sub=${r#*/}; fi
+      g_url=https://$host/$owner/$repo.git ;;
+    *://* | *@*:*) ;;
+    /* | ./* | ../*) [ -d "$1" ] && g_url=file://$(cd "$1" && pwd -P) ;;
+    */*)
+      if [ -d "$1" ]; then g_url=file://$(cd "$1" && pwd -P); else g_url=https://github.com/${1%.git}.git; fi ;;
+  esac
+}
+
+# Copy the config folder $2 out of the tree $1 into $3. Symbolic links are
+# left out: a repository or archive could point them at files on this machine.
+copy_tree() {
+  tar -C "$1/$2" -cf - --exclude=.git . | tar -xf - -C "$3" || die "couldn't copy $2"
+  links=$(find "$3" -type l | wc -l | tr -d ' ')
+  if [ "$links" != 0 ]; then
+    find "$3" -type l -exec rm -f {} +
+    echo "Left out $links symbolic link(s): links from a repository or archive aren't followed."
+  fi
+}
+
 pull() {
-  into= replace=0
+  into= replace=0 ref=
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   trap 'exit 130' INT TERM
@@ -58,12 +120,17 @@ pull() {
   while [ "$n" -gt 0 ]; do
     a=$1; shift; n=$((n - 1))
     case $a in
-      --dir | --into)
+      --dir | --into | --ref)
         [ "$n" -gt 0 ] || die "$a needs a value"
         v=$1; shift; n=$((n - 1))
-        if [ "$a" = --dir ]; then printf '%s\n' "$v" >> "$work/dirs"; else into=$v; fi ;;
+        case $a in
+          --dir) printf '%s\n' "$v" >> "$work/dirs" ;;
+          --into) into=$v ;;
+          --ref) ref=$v ;;
+        esac ;;
       --dir=*) printf '%s\n' "${a#--dir=}" >> "$work/dirs" ;;
       --into=*) into=${a#--into=} ;;
+      --ref=*) ref=${a#--ref=} ;;
       --replace) replace=1 ;;
       *) set -- "$@" "$a" ;;
     esac
@@ -71,19 +138,91 @@ pull() {
   [ $# -gt 0 ] || { usage >&2; exit 2; }
   command -v tar >/dev/null || die "tar is not installed here"
 
-  # No --dir: pull the server's own Neovim config (an empty path means that).
+  for last; do :; done
+  kind=$(source_kind "$last")
+  if [ "$kind" != ssh ] && [ $# -gt 1 ]; then
+    die "ssh options can't be used with $last, which is a $kind source"
+  fi
+  [ "$kind" = git ] || [ -z "$ref" ] || die "--ref is only for git repositories"
+
+  # What to call it here, for the default folder name.
+  if [ "$kind" = ssh ]; then
+    label=${last#*@}
+  else
+    label=${last%%[?#]*}; label=${label%/}
+    label=${label%.git}; label=${label%.tar.gz}; label=${label%.tgz}; label=${label%.tar}; label=${label%.zip}
+    label=${label##*/}; label=${label##*:}
+  fi
+  label=$(printf %s "$label" | tr -c 'A-Za-z0-9._-' '-')
+  [ -n "$label" ] || label=config
+
+  if [ "$kind" = git ]; then
+    normalize_git "$last"
+    [ -n "$ref" ] || ref=$g_ref
+    # A link to a folder inside the repository: use that folder.
+    [ -s "$work/dirs" ] || [ -z "$g_sub" ] || printf '%s\n' "$g_sub" > "$work/dirs"
+  fi
+
+  # No --dir: the server's own Neovim config, or the config found in the
+  # repository (an empty path means that).
   [ -s "$work/dirs" ] || printf '\n' > "$work/dirs"
   count=$(wc -l < "$work/dirs" | tr -d ' ')
   [ "$replace" = 0 ] || [ "$count" = 1 ] || die "--replace works with one --dir"
 
-  for last; do :; done
-  label=$(printf %s "${last#*@}" | tr -c 'A-Za-z0-9._-' '-')
   cfg_home=${XDG_CONFIG_HOME:-$HOME/.config}
   [ -n "$into" ] || into=$cfg_home/nvim-from-$label
 
   if [ "$replace" = 0 ] && [ -e "$into" ]; then
     [ -d "$into" ] && [ -z "$(ls -A "$into")" ] ||
       die "$into already exists. Use --into with another folder, or --replace."
+  fi
+
+  if [ "$kind" != ssh ]; then
+    # Get the files first. After this $root holds a copy of what the source has.
+    root=$work/src
+    mkdir -p "$root"
+    arch=
+    if [ "$kind" = git ]; then
+      if command -v git >/dev/null 2>&1; then
+        echo "Cloning $g_url"
+        if [ -n "$ref" ]; then
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$ref" -- "$g_url" "$root" || die "couldn't clone $g_url at $ref"
+        else
+          git clone --quiet --depth 1 -- "$g_url" "$root" || die "couldn't clone $g_url"
+        fi
+      else
+        # No git here (a fresh machine): GitHub can send the files as an archive.
+        case $g_url in
+          https://github.com/*/*.git)
+            arch=${g_url%.git}/archive/${ref:-HEAD}.tar.gz ;;
+          *) die "git is not installed here, and $g_url isn't on GitHub" ;;
+        esac
+      fi
+    else
+      arch=$last
+    fi
+
+    if [ -n "$arch" ]; then
+      command -v curl >/dev/null || die "curl is not installed here"
+      echo "Downloading $arch"
+      curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-filesize 209715200 \
+        -o "$work/download" "$arch" || die "couldn't download $arch"
+      case ${arch%%[?#]*} in
+        *.zip)
+          command -v unzip >/dev/null || die "unzip is not installed here"
+          # unzip exits 1 or 2 when it can't make a link; links are dropped anyway.
+          unzip -q "$work/download" -d "$root" || {
+            rc=$?
+            [ "$rc" -le 2 ] && [ -n "$(ls -A "$root")" ] || die "couldn't unpack $arch"
+          } ;;
+        *.tar) tar -xf "$work/download" -C "$root" || die "couldn't unpack $arch" ;;
+        *) tar -xzf "$work/download" -C "$root" || die "couldn't unpack $arch" ;;
+      esac
+      # Archives from GitHub and the like hold one top folder: step into it.
+      if [ "$(ls -A "$root" | wc -l | tr -d ' ')" = 1 ] && [ -d "$root/$(ls -A "$root")" ]; then
+        root=$root/$(ls -A "$root")
+      fi
+    fi
   fi
 
   # Pieces of the command that runs on the server (in sh, over ssh).
@@ -114,6 +253,26 @@ pull() {
       while [ -e "$out" ]; do k=$((k + 1)); out=$stage/$name-$k; done
       mkdir -p "$out"
     fi
+
+    if [ "$kind" != ssh ]; then
+      sub=${p#/}; sub=${sub%/}
+      if [ -z "$p" ]; then
+        # Find the config: the repository itself, or the usual places in a dotfiles repository.
+        sub=
+        for c in . .config/nvim nvim; do
+          if [ -e "$root/$c/init.lua" ] || [ -e "$root/$c/init.vim" ]; then sub=$c; break; fi
+        done
+        [ -n "$sub" ] || die "no Neovim config found (init.lua or init.vim). Use --dir to say which folder."
+        if [ "$sub" = . ]; then echo "Using the top of the repository"; else echo "Using $sub"; fi
+      fi
+      case /$sub/ in
+        */../*) die "--dir can't go outside the repository: $p" ;;
+      esac
+      [ -d "$root/$sub" ] || die "no folder $sub in $last"
+      copy_tree "$root" "$sub" "$out"
+      continue
+    fi
+
     what=$p
     [ -n "$what" ] || what="the server's Neovim config"
     echo "Pulling $what"
@@ -149,12 +308,13 @@ pull() {
     "$cfg_home"/*) [ "$replace" = 1 ] || [ "$count" != 1 ] ||
       echo "Try it without touching your own: NVIM_APPNAME=${dest#"$cfg_home"/} nvim" ;;
   esac
-  [ ! -e "$dest/lazy-lock.json" ] || echo "Open nvim and run :Lazy restore to get the plugins at the server's versions."
+  [ ! -e "$dest/lazy-lock.json" ] || echo "Open nvim and run :Lazy restore to get the plugins at the versions in lazy-lock.json."
 }
 
 case ${1:-} in
   '') usage >&2; exit 2 ;;
   -h | --help) usage; exit 0 ;;
+  -v | --version) echo "nvim-to $nvim_to_version"; exit 0 ;;
   pull) shift; pull "$@"; exit ;;
 esac
 

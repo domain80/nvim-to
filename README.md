@@ -16,39 +16,63 @@ nvim-to -i ~/.ssh/YOUR_KEY -p YOUR_PORT YOUR_USER@YOUR_SERVER
 
 Run it again whenever you change your config.
 
-## Pull a config from a server
+## Pull a config
 
-The other direction: copy a config from a server to this machine.
+The other direction: bring a config to this machine, for a new computer or one you only use for a while. The source can be a git repository, a link to an archive, or a server.
+
+```sh
+nvim-to pull YOUR_NAME/YOUR_REPO
+```
+
+That is a repository on GitHub. Anything `git clone` accepts works:
+
+```sh
+nvim-to pull https://gitlab.com/YOUR_NAME/YOUR_REPO.git
+nvim-to pull git@github.com:YOUR_NAME/YOUR_REPO.git
+nvim-to pull https://github.com/YOUR_NAME/YOUR_REPO/tree/YOUR_BRANCH/YOUR_FOLDER
+```
+
+A link to a folder on GitHub or GitLab pulls just that folder, on that branch. Without git installed, a GitHub repository is downloaded as an archive instead.
+
+A link to an archive (`.tar.gz`, `.tgz`, `.tar` or `.zip`) is downloaded and unpacked, like a `curl` followed by `tar`:
+
+```sh
+nvim-to pull https://example.com/YOUR_CONFIG.tar.gz
+```
+
+A server you can reach with `ssh` works too, with the same `ssh` options as pushing:
 
 ```sh
 nvim-to pull YOUR_USER@YOUR_SERVER
 ```
 
-It never overwrites your own config. The default is a new folder, `~/.config/nvim-from-YOUR_SERVER`, which you can try without touching your own:
+It never overwrites your own config. The default is a new folder, `~/.config/nvim-from-NAME`, which you can try without touching your own:
 
 ```sh
-NVIM_APPNAME=nvim-from-YOUR_SERVER nvim
+NVIM_APPNAME=nvim-from-NAME nvim
 ```
 
-Options, before the `ssh` options and the host:
+Options, before the source:
 
-- `--dir PATH` is a config directory on the server. Repeat it for several; each lands in its own folder. Without it, the server's own Neovim config is pulled (`~/.config/nvim`). `~/` in the path means the server's home.
+- `--dir PATH` is the config folder inside the repository or archive, or on the server. Repeat it for several; each lands in its own folder. Without it, a repository or archive is searched for `init.lua` (or `init.vim`) at the top, in `.config/nvim`, then in `nvim`, so a dotfiles repository works as it is. On a server, the default is `~/.config/nvim`; `~/` in the path means the server's home.
 - `--into DIR` is where to put it here.
+- `--ref REF` is a branch or tag of the repository. The default is its main branch.
 - `--replace` makes the pulled config your config here. Yours is renamed to `nvim.before-<date>`, not deleted. It works with one `--dir`.
 
 ```sh
+nvim-to pull --dir .config/nvim YOUR_NAME/YOUR_DOTFILES
+nvim-to pull --replace --ref YOUR_TAG YOUR_NAME/YOUR_REPO
 nvim-to pull --dir ~/.config/nvim --dir ~/.config/nvim-work YOUR_SERVER
-nvim-to pull --replace -p YOUR_PORT YOUR_USER@YOUR_SERVER
 ```
 
-Plugins aren't copied; if the config has `lazy-lock.json`, open `nvim` and run `:Lazy restore`. `.git` is left out, and links in the server's config come down as the files they point to.
+Plugins aren't copied; if the config has `lazy-lock.json`, open `nvim` and run `:Lazy restore`. `.git` is left out. Links in a server's config come down as the files they point to. Links inside a repository or archive are left out, because they could point at files on your machine.
 
 There is a [short tutorial](https://domain80.github.io/nvim-to/), and a [plain-text guide for AI agents](https://domain80.github.io/nvim-to/llms.txt).
 
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/domain80/nvim-to/main/nvim-to -o nvim-to
+curl -fsSL https://github.com/domain80/nvim-to/releases/latest/download/nvim-to -o nvim-to
 chmod +x nvim-to
 sudo mv nvim-to /usr/local/bin/
 ```
